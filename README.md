@@ -10,7 +10,7 @@
 |----|------|-----|----------------|
 | 1 | Tasya Aulia Darmawan | 5027241009 | Setup infrastruktur Docker (Hadoop & Kafka), pembuatan Kafka topics, konfigurasi HDFS, troubleshooting |
 | 2 | Rayhan Agnan Kusuma | 5027241102 | `producer_api.py` — integrasi Open-Meteo API, polling data cuaca 6 kota setiap 10 menit |
-| 3 | Az Zahra Tasya Adelia | 5027241 | `producer_rss.py` + `consumer_to_hdfs.py` — parsing RSS berita cuaca, consumer pipeline ke HDFS |
+| 3 | Az Zahra Tasya Adelia | 5027241087 | `producer_rss.py` + `consumer_to_hdfs.py` — parsing RSS berita cuaca, consumer pipeline ke HDFS |
 | 4 | Dimas Satya Andhika | 5027241032 | `spark/analysis.py` — 3 analisis wajib Spark, interpretasi bisnis, simpan hasil ke HDFS |
 | 5 | Raya Ahmad Syarif | 5027241 | `dashboard/app.py` + `index.html` — Flask dashboard, visualisasi data real-time & hasil Spark |
 
