@@ -12,7 +12,7 @@
 | 2 | Rayhan Agnan Kusuma | 5027241102 | `producer_api.py` — integrasi Open-Meteo API, polling data cuaca 6 kota setiap 10 menit |
 | 3 | Az Zahra Tasya Adelia | 5027241087 | `producer_rss.py` + `consumer_to_hdfs.py` — parsing RSS berita cuaca, consumer pipeline ke HDFS |
 | 4 | Dimas Satya Andhika | 5027241032 | `spark/analysis.py` — 3 analisis wajib Spark, interpretasi bisnis, simpan hasil ke HDFS |
-| 5 | Raya Ahmad Syarif | 5027241 | `dashboard/app.py` + `index.html` — Flask dashboard, visualisasi data real-time & hasil Spark |
+| 5 | Raya Ahmad Syarif | 5027241041 | `dashboard/app.py` + `index.html` — Flask dashboard, visualisasi data real-time & hasil Spark |
 
 ---
 
@@ -269,7 +269,31 @@ Lihat cuaca terkini:
 docker exec namenode hdfs dfs -cat /data/weather/hasil/current_weather/*.json
 ```
 
-### 10. Troubleshooting
+### 10. Jalankan Dashboard (Serving Layer)
+
+Dashboard menyajikan data cuaca real-time, berita cuaca terkini, dan hasil analisis Spark dalam antarmuka web yang interaktif.
+
+```powershell
+# Pastikan berada di root folder proyek
+python dashboard/app.py
+```
+
+Buka browser di: **[http://localhost:5000](http://localhost:5000)**
+
+---
+
+## 🔄 Alur Eksekusi Pipeline (Urutan Terminal)
+
+Untuk mendemonstrasikan pipeline secara utuh, gunakan minimal 4 terminal terpisah:
+
+1.  **Terminal 1 (Dashboard)**: `python dashboard/app.py` (Biarkan menyala untuk monitoring).
+2.  **Terminal 2 (Ingestion)**: `python kafka/producer_api.py` (Mengirim data ke Kafka).
+3.  **Terminal 3 (Storage)**: `python kafka/consumer_to_hdfs.py` (Menyimpan stream ke HDFS).
+4.  **Terminal 4 (Analytics)**: Jalankan Spark analysis (Langkah 8). Dashboard akan otomatis update grafiknya setelah Spark selesai.
+
+---
+
+## 🛠️ Troubleshooting
 
 Jika Kafka topic belum muncul, jalankan ulang command create topic pada langkah 3.
 
@@ -307,7 +331,9 @@ Jika Spark lokal Windows error `winutils.exe` atau gagal connect ke datanode HDF
 
 | Tantangan | Solusi |
 |-----------|--------|
-| xx | xx |
-| xx | xx |
+| Izin tulis Spark ke HDFS (Mkdirs failed) | Menambahkan command `chmod -R 777` pada folder `/data/weather` di HDFS agar user Spark dalam container memiliki akses tulis. |
+| Koneksi Spark Windows ke HDFS Docker sering *timeout* | Menggunakan Docker Spark Image (`spark:3.5.8-python3`) yang berada dalam network yang sama dengan Hadoop untuk performa yang lebih stabil. |
+| Data RSS seringkali tercampur dengan berita umum | Implementasi *keyword filtering* (cuaca, hujan, banjir, dsb) pada producer untuk memastikan hanya berita relevan yang dikirim ke Kafka. |
+| Port Dashboard (5000) sudah digunakan aplikasi lain | Memastikan tidak ada aplikasi Flask/Node.js lain yang berjalan di port 5000, atau mengubah port di `app.run(port=5001)`. |
 
 ---
