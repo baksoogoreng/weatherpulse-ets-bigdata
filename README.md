@@ -325,7 +325,6 @@ Jika Spark lokal Windows error `winutils.exe` atau gagal connect ke datanode HDF
 <img width="1600" height="953" alt="Image" src="https://github.com/user-attachments/assets/60552f18-937e-42ed-afd5-a8905ed70c5f" />
 <img width="1600" height="457" alt="Image" src="https://github.com/user-attachments/assets/d6733409-eb06-467d-a80c-0ca293bf659a" />
 
-![Dashboard](docs/screenshot-dashboard.png)
 
 ---
 
