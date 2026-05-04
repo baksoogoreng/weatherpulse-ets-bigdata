@@ -316,12 +316,14 @@ Jika Spark lokal Windows error `winutils.exe` atau gagal connect ke datanode HDF
 ![HDFS Web UI](docs/screenshot-hdfs.png)
 
 ### Kafka Consumer Output
-> *(Tambahkan screenshot output terminal consumer di sini)*
+<img width="1183" height="823" alt="Image" src="https://github.com/user-attachments/assets/2ec348f3-636a-43c7-ba07-f14f6ce653a5" />
 
 ![Kafka Output](docs/screenshot-kafka.png)
 
 ### Dashboard Berjalan
-> *(Tambahkan screenshot `http://localhost:5000` di sini)*
+<img width="1600" height="965" alt="Image" src="https://github.com/user-attachments/assets/b654561a-2137-49f9-bc6d-1f76cade0124" />
+<img width="1600" height="953" alt="Image" src="https://github.com/user-attachments/assets/60552f18-937e-42ed-afd5-a8905ed70c5f" />
+<img width="1600" height="457" alt="Image" src="https://github.com/user-attachments/assets/d6733409-eb06-467d-a80c-0ca293bf659a" />
 
 ![Dashboard](docs/screenshot-dashboard.png)
 
