@@ -2,6 +2,7 @@ import hashlib
 import json
 import time
 import requests
+import os
 
 import feedparser
 from kafka import KafkaProducer
@@ -10,10 +11,10 @@ from kafka import KafkaProducer
 KAFKA_BROKER = "localhost:9092"
 TOPIC_NAME = "weather-rss"
 
-RSS_PRIMARY_URL = "https://rss.tempo.co/tag/cuaca"
-RSS_BACKUP_URL = "https://rss.kompas.com/feed/kompas.com/sains/environment"
+RSS_PRIMARY_URL = "https://www.cnnindonesia.com/nasional/rss"
+RSS_BACKUP_URL = "https://www.cnbcindonesia.com/news/rss"
 
-POLL_SECONDS = 300
+POLL_SECONDS = 600
 
 
 def make_url_hash(url):
@@ -74,12 +75,12 @@ def main():
     sent_hashes = set()
 
     while True:
-        print("Fetching RSS BMKG...")
-        news = fetch_rss(RSS_PRIMARY_URL, "BMKG")
+        print("Fetching RSS CNN Indonesia...")
+        news = fetch_rss(RSS_PRIMARY_URL, "CNN")
 
         if not news:
-            print("BMKG kosong/gagal. Pakai backup Tempo...")
-            news = fetch_rss(RSS_BACKUP_URL, "Tempo")
+            print("CNN kosong/gagal. Pakai backup CNBC...")
+            news = fetch_rss(RSS_BACKUP_URL, "CNBC")
 
         new_count = 0
 
@@ -99,6 +100,12 @@ def main():
             print(f"Sent: {item['title']}")
 
         producer.flush()
+        
+        if news:
+            os.makedirs(os.path.join("dashboard", "data"), exist_ok=True)
+            with open(os.path.join("dashboard", "data", "live_rss.json"), "w", encoding="utf-8") as f:
+                json.dump(news, f, indent=4, ensure_ascii=False)
+
         print(f"Cycle done. New articles sent: {new_count}")
         print(f"Sleep {POLL_SECONDS} seconds...")
 

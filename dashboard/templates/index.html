@@ -411,11 +411,17 @@ function renderNews(data) {
   if (!data || !data.length) return;
   list.innerHTML = data.slice(0, 8).map(n => {
     const url = n.url || '#';
+    // Ekstrak URL gambar jika ada
+    const imgMatch = n.summary ? n.summary.match(/<img[^>]+src=["']([^"']+)["']/i) : null;
+    const imgSrc = imgMatch ? imgMatch[1] : null;
+    // Bersihkan HTML dari summary untuk teks murni
+    const cleanSummary = n.summary ? n.summary.replace(/<[^>]*>?/gm, '').trim() : '';
+
     return `<li><a class="news-item" href="${url}" target="_blank" rel="noopener">
-      <span class="news-icon">📄</span>
+      ${imgSrc ? `<img src="${imgSrc}" class="news-thumb" alt="thumbnail" loading="lazy">` : `<span class="news-icon">📄</span>`}
       <div class="news-body">
         <div class="news-title">${n.title || 'Tanpa judul'}</div>
-        ${n.summary ? `<div class="news-summary">${n.summary}</div>` : ''}
+        ${cleanSummary ? `<div class="news-summary">${cleanSummary}</div>` : ''}
         <div class="news-meta"><span class="news-source">${n.source || '—'}</span><span>${n.published_at || n.fetched_at || ''}</span></div>
       </div>
     </a></li>`;

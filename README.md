@@ -76,7 +76,7 @@ pip install -r requirements.txt
 ### 3. Jalankan Kafka
 
 ```bash
-docker compose -f docker-compose-kafka.yml up -d
+docker compose -f docker-compose-kafka.yml -p weather-kafka up -d
 ```
 
 Tunggu ±30 detik, lalu cek container:
@@ -109,7 +109,7 @@ weather-rss
 ### 4. Jalankan Hadoop
 
 ```bash
-docker compose -f docker-compose-hadoop.yml up -d
+docker compose -f docker-compose-hadoop.yml -p weather-hadoop up -d
 ```
 
 Tunggu ±60 detik, lalu cek container:

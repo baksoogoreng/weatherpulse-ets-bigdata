@@ -3,3 +3,4 @@ __pycache__/
 *.pyc
 .DS_Storevenv/
 venv/
+tmp_hdfs_upload/
