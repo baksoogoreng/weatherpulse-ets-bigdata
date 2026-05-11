@@ -32,7 +32,7 @@
   <div class="topbar">
     <div class="topbar-search">
       <span class="topbar-search-icon">🔍</span>
-      <input type="text" placeholder="Cari Kota..." readonly>
+      <input type="text" id="searchInput" placeholder="Cari Kota (contoh: Jakarta)...">
     </div>
     <div class="topbar-right">
       <span class="topbar-status" id="lastUpdated">—</span>
@@ -209,7 +209,20 @@ function hourIcon(avgT) {
 
 // ---- Hero Card: hottest city ----
 function renderHero(data) {
-  if (!data || !data.length) return;
+  if (!data || !data.length) {
+    document.getElementById('heroLocation').innerHTML = `📍 Tidak Ditemukan`;
+    document.getElementById('heroDay').textContent = '—';
+    document.getElementById('heroDate').textContent = '—';
+    document.getElementById('heroTemp').innerHTML = `—<span>°C</span>`;
+    document.getElementById('heroRange').textContent = '—';
+    document.getElementById('heroIcon').textContent = '🤷';
+    document.getElementById('heroLabel').textContent = '—';
+    document.getElementById('heroFeels').textContent = '—';
+    const heroEl = document.getElementById('heroCard');
+    const existingBadge = heroEl.querySelector('.hero-extreme-badge');
+    if (existingBadge) existingBadge.remove();
+    return;
+  }
   // Pick hottest city
   const sorted = [...data].sort((a,b) => (b.temperature ?? 0) - (a.temperature ?? 0));
   const c = sorted[0];
@@ -248,7 +261,10 @@ function renderHero(data) {
 // ---- City Cards (Other Cities — all except hero) ----
 function renderCities(data) {
   const grid = document.getElementById('citiesGrid');
-  if (!data || !data.length) return;
+  if (!data || !data.length) {
+    grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1"><div class="empty-icon">❌</div><div class="empty-text">Tidak ada kota yang cocok</div></div>';
+    return;
+  }
   const sorted = [...data].sort((a,b) => (b.temperature ?? 0) - (a.temperature ?? 0));
   // Show all 6 cities but hero is first, rest are "other"
   const others = sorted.slice(1);
@@ -330,7 +346,10 @@ function renderHourlyStrip(data) {
 // ---- Temperature Comparison Table ----
 function renderTempTable(data) {
   const wrap = document.getElementById('tempTableWrap');
-  if (!data || !data.length) return;
+  if (!data || !data.length) {
+    wrap.innerHTML = '<div class="empty-state"><div class="empty-icon">🔍</div><div class="empty-text">Tidak ada kota yang cocok</div></div>';
+    return;
+  }
 
   let html = `<table class="analysis-table"><thead><tr>
     <th>Kota</th><th>Rata-rata</th><th>Max</th><th>Min</th><th>Events</th>
@@ -449,25 +468,49 @@ function renderBiz(sparkData) {
   if (lines.length) { txt.innerHTML = lines.join('<br>'); el.style.display = 'block'; }
 }
 
+let globalData = null;
+let searchQuery = '';
+
+document.getElementById('searchInput').addEventListener('input', (e) => {
+  searchQuery = e.target.value.toLowerCase();
+  renderAll();
+});
+
+function renderAll() {
+  if (!globalData) return;
+  
+  const filterCity = (item) => {
+    if (!searchQuery) return true;
+    const n = (item.kota || item.nama_kota || item.kode_kota || '').toLowerCase();
+    return n.includes(searchQuery);
+  };
+
+  const fLiveApi = (globalData.live_api || []).filter(filterCity);
+  const fTempByCity = (globalData.spark?.temperature_by_city || []).filter(filterCity);
+  const fExtremeByCity = (globalData.spark?.extreme_by_city || []).filter(filterCity);
+
+  renderHero(fLiveApi);
+  renderCities(fLiveApi);
+  renderHighlight(fLiveApi, globalData.spark);
+  renderHourlyStrip(globalData.spark?.hourly_temperature_trend);
+  renderTempTable(fTempByCity);
+  renderExtremeTable(fExtremeByCity);
+  renderHourlyChart(globalData.spark?.hourly_temperature_trend);
+  renderNews(globalData.live_rss);
+  renderBiz(globalData.spark);
+}
+
 // ---- Main Fetch ----
 async function fetchAndRender() {
   try {
     const res = await fetch('/api/data');
     if (!res.ok) throw new Error('HTTP ' + res.status);
-    const data = await res.json();
+    globalData = await res.json();
 
     document.getElementById('statusDot').classList.remove('offline');
     document.getElementById('lastUpdated').textContent = 'Update: ' + new Date().toLocaleTimeString('id-ID');
 
-    renderHero(data.live_api);
-    renderCities(data.live_api);
-    renderHighlight(data.live_api, data.spark);
-    renderHourlyStrip(data.spark?.hourly_temperature_trend);
-    renderTempTable(data.spark?.temperature_by_city);
-    renderExtremeTable(data.spark?.extreme_by_city);
-    renderHourlyChart(data.spark?.hourly_temperature_trend);
-    renderNews(data.live_rss);
-    renderBiz(data.spark);
+    renderAll();
   } catch (err) {
     console.error('Fetch error:', err);
     document.getElementById('statusDot').classList.add('offline');

@@ -27,14 +27,19 @@ DASHBOARD_DATA_FILE = os.path.join(DASHBOARD_DATA_DIR, "live_api.json")
 POLL_SECONDS = 600
 
 
-# --- Koordinat 6 Kota Sesuai Spesifikasi ---
+# --- Koordinat Kota (Diperluas untuk Demo) ---
 CITIES = [
     {"kode_kota": "JKT", "kota": "Jakarta", "lat": -6.21, "lon": 106.85},
     {"kode_kota": "SBY", "kota": "Surabaya", "lat": -7.25, "lon": 112.75},
     {"kode_kota": "SMG", "kota": "Semarang", "lat": -6.99, "lon": 110.42},
     {"kode_kota": "MDN", "kota": "Medan", "lat": -3.59, "lon": 98.67},
     {"kode_kota": "MKS", "kota": "Makassar", "lat": -5.14, "lon": 119.41},
-    {"kode_kota": "DPS", "kota": "Denpasar", "lat": -8.67, "lon": 115.21}
+    {"kode_kota": "DPS", "kota": "Denpasar", "lat": -8.67, "lon": 115.21},
+    {"kode_kota": "BDG", "kota": "Bandung", "lat": -6.91, "lon": 107.61},
+    {"kode_kota": "YOG", "kota": "Yogyakarta", "lat": -7.79, "lon": 110.37},
+    {"kode_kota": "PLM", "kota": "Palembang", "lat": -2.97, "lon": 104.75},
+    {"kode_kota": "BPN", "kota": "Balikpapan", "lat": -1.26, "lon": 116.83},
+    {"kode_kota": "DJJ", "kota": "Jayapura", "lat": -2.59, "lon": 140.71}
 ]
 
 

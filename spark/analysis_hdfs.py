@@ -1,3 +1,6 @@
+import time
+import json
+import os
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 
@@ -6,18 +9,19 @@ API_PATH = "hdfs://namenode:8020/data/weather/api/*.json"
 RESULT_PATH = "hdfs://namenode:8020/data/weather/hasil"
 
 
-def main():
-    spark = (
-        SparkSession.builder
-        .appName("WeatherPulse Analysis HDFS")
-        .getOrCreate()
-    )
+def process_data(spark):
+    print("Membaca data cuaca API terbaru dari:", API_PATH)
+    
+    try:
+        df = spark.read.json(API_PATH)
+    except Exception as e:
+        print("Gagal membaca data dari HDFS (mungkin belum ada data):", e)
+        return
 
-    spark.sparkContext.setLogLevel("WARN")
-
-    print("Reading weather API data from:", API_PATH)
-
-    df = spark.read.json(API_PATH)
+    # Jika df kosong
+    if df.rdd.isEmpty():
+        print("Data masih kosong di HDFS. Menunggu data masuk...")
+        return
 
     df = (
         df
@@ -27,9 +31,6 @@ def main():
         .withColumn("event_time", F.to_timestamp("timestamp"))
         .withColumn("hour", F.hour("event_time"))
     )
-
-    print("\n=== Raw Data ===")
-    df.show(truncate=False)
 
     temperature_by_city = (
         df
@@ -42,9 +43,6 @@ def main():
         )
         .orderBy(F.desc("avg_temperature"))
     )
-
-    print("\n=== Analisis 1: Perbandingan Suhu Antar Kota ===")
-    temperature_by_city.show(truncate=False)
 
     weather_with_extreme_flag = (
         df
@@ -80,9 +78,6 @@ def main():
         .orderBy(F.desc("extreme_count"), F.desc("max_temperature"))
     )
 
-    print("\n=== Analisis 2: Deteksi Kondisi Ekstrem ===")
-    extreme_by_city.show(truncate=False)
-
     hourly_temperature_trend = (
         weather_with_extreme_flag
         .groupBy("hour")
@@ -95,9 +90,6 @@ def main():
         )
         .orderBy("hour")
     )
-
-    print("\n=== Analisis 3: Tren Suhu Per Jam ===")
-    hourly_temperature_trend.show(truncate=False)
 
     current_weather = (
         weather_with_extreme_flag
@@ -115,32 +107,18 @@ def main():
         .orderBy("kode_kota")
     )
 
-    print("\n=== Cuaca Terkini Semua Kota ===")
-    current_weather.show(truncate=False)
+    # Tulis hasil ke HDFS
+    temperature_by_city.coalesce(1).write.mode("overwrite").json(f"{RESULT_PATH}/temperature_by_city")
+    extreme_by_city.coalesce(1).write.mode("overwrite").json(f"{RESULT_PATH}/extreme_by_city")
+    hourly_temperature_trend.coalesce(1).write.mode("overwrite").json(f"{RESULT_PATH}/hourly_temperature_trend")
+    current_weather.coalesce(1).write.mode("overwrite").json(f"{RESULT_PATH}/current_weather")
 
-    temperature_by_city.coalesce(1).write.mode("overwrite").json(
-        f"{RESULT_PATH}/temperature_by_city"
-    )
-
-    extreme_by_city.coalesce(1).write.mode("overwrite").json(
-        f"{RESULT_PATH}/extreme_by_city"
-    )
-
-    hourly_temperature_trend.coalesce(1).write.mode("overwrite").json(
-        f"{RESULT_PATH}/hourly_temperature_trend"
-    )
-
-    current_weather.coalesce(1).write.mode("overwrite").json(
-        f"{RESULT_PATH}/current_weather"
-    )
-
+    # Collect untuk JSON dashboard
     temp_rows = [row.asDict() for row in temperature_by_city.collect()]
     extreme_rows = [row.asDict() for row in extreme_by_city.collect()]
     hour_rows = [row.asDict() for row in hourly_temperature_trend.collect()]
     current_rows = [row.asDict() for row in current_weather.collect()]
     
-    import json
-    import os
     os.makedirs("dashboard/data", exist_ok=True)
     spark_results = {
         "temperature_by_city": temp_rows,
@@ -151,60 +129,32 @@ def main():
     with open("dashboard/data/spark_results.json", "w", encoding="utf-8") as f:
         json.dump(spark_results, f, ensure_ascii=False, indent=2)
 
-    print("\n=== Ringkasan Bisnis ===")
+    print(f"[*] Hasil analisis berhasil di-update ke dashboard/data/spark_results.json pada {time.strftime('%H:%M:%S')}")
 
-    if extreme_rows:
-        top_extreme = extreme_rows[0]
 
-        print(
-            f"Kota paling ekstrem hari ini adalah "
-            f"{top_extreme['nama_kota']} ({top_extreme['kode_kota']}) "
-            f"dengan {top_extreme['extreme_count']} event ekstrem."
-        )
+def main():
+    spark = (
+        SparkSession.builder
+        .appName("WeatherPulse Analysis HDFS Realtime")
+        .getOrCreate()
+    )
 
-        print(f"Alasan ekstrem: {top_extreme['reasons']}")
+    spark.sparkContext.setLogLevel("WARN")
 
-    else:
-        hottest = temp_rows[0]
+    print("="*60)
+    print(" MEMULAI SPARK ANALYSIS (REAL-TIME MICRO-BATCH MODE)")
+    print("="*60)
 
-        print(
-            "Tidak ada kota yang memenuhi rule ekstrem "
-            "(wind_speed > 40 km/h OR humidity > 90% OR temperature > 35C)."
-        )
-
-        print(
-            f"Kota dengan suhu rata-rata tertinggi adalah "
-            f"{hottest['nama_kota']} ({hottest['kode_kota']}) "
-            f"dengan rata-rata {hottest['avg_temperature']}C."
-        )
-
-    if hour_rows:
-        safest_hour = min(
-            hour_rows,
-            key=lambda row: (
-                row["extreme_count"],
-                row["avg_temperature"]
-            )
-        )
-
-        print(
-            f"Perkiraan waktu pengiriman terbaik adalah sekitar jam "
-            f"{int(safest_hour['hour']):02d}:00, "
-            f"karena memiliki kombinasi event ekstrem paling rendah "
-            f"dan suhu rata-rata relatif rendah "
-            f"({safest_hour['avg_temperature']}C)."
-        )
-
-    print("\nHasil analisis disimpan ke HDFS:")
-    print(f"{RESULT_PATH}/temperature_by_city")
-    print(f"{RESULT_PATH}/extreme_by_city")
-    print(f"{RESULT_PATH}/hourly_temperature_trend")
-    print(f"{RESULT_PATH}/current_weather")
-    print("\nHasil juga disimpan ke lokal untuk dashboard:")
-    print("dashboard/data/spark_results.json")
-
-    spark.stop()
-
+    try:
+        while True:
+            print(f"\n[!] Siklus analitik dimulai: {time.strftime('%Y-%m-%d %H:%M:%S')}")
+            process_data(spark)
+            print("[!] Menunggu 60 detik sebelum siklus pemrosesan berikutnya...")
+            time.sleep(60)
+    except KeyboardInterrupt:
+        print("\nPemrosesan real-time dihentikan oleh user.")
+    finally:
+        spark.stop()
 
 if __name__ == "__main__":
     main()
