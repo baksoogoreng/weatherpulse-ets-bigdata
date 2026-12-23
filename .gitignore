@@ -1,7 +1,15 @@
+# Data runtime pipeline
 dashboard/data/
 tmp_hdfs_upload/
+local_data/
+kafka/.rss_sent_hashes.json
+*.tmp
+
+# Python
 __pycache__/
 *.pyc
-.DS_Store
 venv/
-tmp_hdfs_upload/
+.venv/
+
+# OS
+.DS_Store

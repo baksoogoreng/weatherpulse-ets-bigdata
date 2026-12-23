@@ -21,13 +21,12 @@ logger = logging.getLogger(__name__)
 KAFKA_BROKER = "localhost:9092"
 TOPIC_NAME = "weather-api"
 
-DASHBOARD_DATA_DIR = os.path.join("dashboard", "data")
-DASHBOARD_DATA_FILE = os.path.join(DASHBOARD_DATA_DIR, "live_api.json")
+# Interval polling sesuai spesifikasi topik (cuaca tidak berubah terlalu cepat).
+# Bisa dipercepat untuk demo, misalnya: POLL_SECONDS=60 python kafka/producer_api.py
+POLL_SECONDS = int(os.getenv("POLL_SECONDS", "600"))
 
-POLL_SECONDS = 600
 
-
-# --- Koordinat Kota (Diperluas untuk Demo) ---
+# --- 6 kota simpul logistik sesuai spesifikasi topik ---
 CITIES = [
     {"kode_kota": "JKT", "kota": "Jakarta", "lat": -6.21, "lon": 106.85},
     {"kode_kota": "SBY", "kota": "Surabaya", "lat": -7.25, "lon": 112.75},
@@ -35,12 +34,18 @@ CITIES = [
     {"kode_kota": "MDN", "kota": "Medan", "lat": -3.59, "lon": 98.67},
     {"kode_kota": "MKS", "kota": "Makassar", "lat": -5.14, "lon": 119.41},
     {"kode_kota": "DPS", "kota": "Denpasar", "lat": -8.67, "lon": 115.21},
+]
+
+# Kota tambahan, aktif hanya jika EXTRA_CITIES=1 (untuk demo cakupan lebih luas).
+EXTRA_CITIES = [
     {"kode_kota": "BDG", "kota": "Bandung", "lat": -6.91, "lon": 107.61},
     {"kode_kota": "YOG", "kota": "Yogyakarta", "lat": -7.79, "lon": 110.37},
     {"kode_kota": "PLM", "kota": "Palembang", "lat": -2.97, "lon": 104.75},
     {"kode_kota": "BPN", "kota": "Balikpapan", "lat": -1.26, "lon": 116.83},
-    {"kode_kota": "DJJ", "kota": "Jayapura", "lat": -2.59, "lon": 140.71}
+    {"kode_kota": "DJJ", "kota": "Jayapura", "lat": -2.59, "lon": 140.71},
 ]
+if os.getenv("EXTRA_CITIES") == "1":
+    CITIES = CITIES + EXTRA_CITIES
 
 
 def get_weather_data(city):
@@ -86,7 +91,9 @@ def get_weather_data(city):
             "temperature_2m": temperature,
             "relative_humidity_2m": humidity,
             "wind_speed_10m": wind_speed,
-            "weather_code": current.get("weather_code")
+            "weather_code": current.get("weather_code"),
+            "source": "open-meteo",
+            "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
         }
 
         return weather_msg
@@ -97,22 +104,6 @@ def get_weather_data(city):
         logger.error(f"Unexpected error for {city['kota']}: {e}")
 
     return None
-
-
-def save_snapshot(all_data):
-    """
-    Menyimpan snapshot terbaru ke file JSON untuk dashboard.
-    """
-    try:
-        os.makedirs(DASHBOARD_DATA_DIR, exist_ok=True)
-
-        with open(DASHBOARD_DATA_FILE, "w", encoding="utf-8") as f:
-            json.dump(all_data, f, indent=4, ensure_ascii=False)
-
-        logger.info(f"Successfully saved snapshot to {DASHBOARD_DATA_FILE}")
-
-    except Exception as e:
-        logger.error(f"Failed to save snapshot: {e}")
 
 
 def create_producer():
@@ -169,11 +160,10 @@ def run_producer():
                 logger.error(f"Failed to send {city['kota']} to Kafka: {e}")
 
         producer.flush()
+        # Salinan untuk dashboard ditulis oleh consumer_to_hdfs.py, supaya dashboard
+        # hanya menampilkan event yang benar-benar sudah melewati Kafka.
 
-        if current_cycle_data:
-            save_snapshot(current_cycle_data)
-
-        logger.info(f"Cycle completed. Waiting for {POLL_SECONDS} seconds...")
+        logger.info(f"Cycle completed ({len(current_cycle_data)}/{len(CITIES)} kota). Waiting for {POLL_SECONDS} seconds...")
         time.sleep(POLL_SECONDS)
 
 

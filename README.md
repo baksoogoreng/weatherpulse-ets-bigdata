@@ -1,339 +1,269 @@
-# ⛅ WeatherPulse — Sistem Monitor Cuaca 6 Kota Besar Indonesia
+<div align="center">
 
-> **Kelompok 1** · ETS Big Data · 2026
+# WeatherPulse
 
----
+**Monitor cuaca 6 kota simpul logistik Indonesia untuk keputusan pengiriman jalur darat.**
 
-## 👥 Anggota Kelompok & Kontribusi
+Data cuaca dan peringatan BMKG masuk lewat Kafka, disimpan di HDFS, diolah Spark,
+lalu ditampilkan di dashboard yang menjawab dua hal: kota mana yang paling ekstrem, dan jam berapa paling aman untuk mengirim.
 
-| No | Nama | NIM | Tanggung Jawab |
-|----|------|-----|----------------|
-| 1 | Tasya Aulia Darmawan | 5027241009 | Setup infrastruktur Docker (Hadoop & Kafka), pembuatan Kafka topics, konfigurasi HDFS, troubleshooting |
-| 2 | Rayhan Agnan Kusuma | 5027241102 | `producer_api.py` — integrasi Open-Meteo API, polling data cuaca 6 kota setiap 10 menit |
-| 3 | Az Zahra Tasya Adelia | 5027241087 | `producer_rss.py` + `consumer_to_hdfs.py` — parsing RSS berita cuaca, consumer pipeline ke HDFS |
-| 4 | Dimas Satya Andhika | 5027241032 | `spark/analysis.py` — 3 analisis wajib Spark, interpretasi bisnis, simpan hasil ke HDFS |
-| 5 | Raya Ahmad Syarif | 5027241041 | `dashboard/app.py` + `index.html` — Flask dashboard, visualisasi data real-time & hasil Spark |
+![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)
+![Kafka](https://img.shields.io/badge/Kafka-7.4-231F20?logo=apachekafka&logoColor=white)
+![HDFS](https://img.shields.io/badge/HDFS-3.2-66CCFF?logo=apachehadoop&logoColor=black)
+![Spark](https://img.shields.io/badge/Spark-3.5_SQL_+_MLlib-E25A1C?logo=apachespark&logoColor=white)
+![Flask](https://img.shields.io/badge/Flask-3.1-000000?logo=flask&logoColor=white)
 
----
+<img src="docs/dashboard-light.png" alt="Dashboard WeatherPulse" width="880">
 
-## 🎯 Topik yang Dipilih
+</div>
 
-**WeatherPulse: Monitor Cuaca 6 Kota Besar Indonesia**
+## Hasil
 
-### Justifikasi
+Uji coba 23 Desember 2026 dengan data cuaca 20–23 Desember (560 pengukuran, 6 kota):
 
-Topik ini dipilih karena relevan langsung dengan kebutuhan industri logistik yang menjadi klien dalam skenario ETS ini. Data cuaca adalah salah satu contoh paling nyata dari **data streaming berkelanjutan** — berubah setiap saat, tersedia gratis via API publik, dan memiliki dampak keputusan bisnis yang jelas.
+| Pertanyaan | Jawaban |
+|---|---|
+| Kota paling ekstrem | **Surabaya**, 58 dari 94 pengukuran (61,7%) lembapnya di atas 90% |
+| Jam paling aman untuk mengirim | **10.00**, lalu 12.00 dan 11.00 |
+| Pola suhu harian | Paling panas pukul 13.00 (29,8°C), paling dingin pukul 05.00 (26,0°C) |
+| Status rute saat itu | Tunda ke Denpasar, Makassar, Surabaya. Waspada di Jakarta dan Semarang. Aman ke Medan |
+| Prakiraan suhu (MLlib) | Regresi linear, R² 0,84, rata-rata meleset 0,64°C |
 
-Pertanyaan bisnis yang dijawab sistem ini:
-> *"Kota mana yang kondisi cuacanya paling ekstrem hari ini, dan kapan perkiraan terbaik untuk pengiriman jalur darat?"*
+## Topik
 
-Keenam kota yang dipantau — **Jakarta, Surabaya, Semarang, Medan, Makassar, dan Denpasar** — merupakan simpul logistik utama di Indonesia, sehingga data cuacanya langsung dapat digunakan untuk pengambilan keputusan pengiriman.
+Kelompok kami mengambil **Topik 2: WeatherPulse**. Kliennya perusahaan logistik yang perlu tahu apakah
+pengiriman darat aman berdasarkan cuaca di kota yang dilewati. Kota yang dipantau adalah Jakarta, Surabaya,
+Semarang, Medan, Makassar, dan Denpasar.
 
----
+Kami memilih topik ini karena data cuaca terus berubah, gratis dari API publik, dan pengaruhnya ke operasional
+logistik mudah dilihat: hujan lebat atau angin kencang berarti truk tertahan dan jadwal mundur.
 
-## Arsitektur Sistem
+Suatu pengukuran dianggap **ekstrem** kalau angin > 40 km/j, kelembapan > 90%, atau suhu > 35°C.
 
-> 📌 *Diagram arsitektur visual tersedia di folder `/docs/arsitektur.png`*
+## Arsitektur
 
----
+```mermaid
+flowchart LR
+    OM["Open-Meteo<br/>tiap 10 menit"] --> PA[producer_api.py] --> TA[["weather-api"]]
+    RSS["BMKG, Tempo, CNN<br/>tiap 5 menit"] --> PR[producer_rss.py] --> TR[["weather-rss"]]
+    TA & TR --> C[consumer_to_hdfs.py]
+    C --> H[("HDFS<br/>/data/weather/api<br/>/data/weather/rss")]
+    C --> L["live_api.json<br/>live_rss.json"]
+    H --> S["Spark<br/>analysis_hdfs.py"]
+    S --> HR[("HDFS<br/>/data/weather/hasil")]
+    S --> R["spark_results.json"]
+    L & R --> D["Dashboard Flask"]
+```
 
-## 🚀 Cara Menjalankan Sistem (Step-by-Step)
+| Komponen | Isi |
+|---|---|
+| `producer_api.py` | Mengambil suhu, kelembapan, angin, dan kode cuaca 6 kota dari Open-Meteo. Key Kafka = kode kota (`JKT`, `SBY`, ...) |
+| `producer_rss.py` | Mengambil peringatan dini BMKG dan berita cuaca dari Tempo dan CNN Indonesia. Key = hash URL, artikel yang sudah dikirim tidak dikirim lagi walaupun producer di-restart |
+| `consumer_to_hdfs.py` | Membaca kedua topic, menyimpan ke HDFS tiap 2 menit sebagai file JSON bernama timestamp, dan memperbarui data live untuk dashboard. Menulis langsung lewat WebHDFS |
+| `analysis_hdfs.py` | Membaca semua data dari HDFS, menjalankan analisis, menyimpan hasil ke HDFS dan `spark_results.json` |
+| `dashboard/app.py` | Menampilkan data live dan hasil Spark, diperbarui otomatis tiap 30 detik |
+| `backfill_api.py` | Opsional. Mengirim data per jam beberapa hari terakhir lewat Kafka, supaya tren per jam sudah terisi saat demo |
 
-### Prasyarat
+Kenapa memakai ketiga teknologi ini:
 
-Pastikan sudah terinstall di komputer:
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (aktif berjalan)
-- Python 3.8+
-- Git
+| Teknologi | Alasan |
+|---|---|
+| Kafka | Menampung data dari producer. Kalau consumer atau HDFS sedang mati, data tetap tersimpan di Kafka dan dibaca lagi saat consumer menyala |
+| HDFS | Tempat semua data mentah disimpan, jadi Spark selalu membaca dari satu sumber yang sama |
+| Spark | Membaca seluruh file di HDFS sekaligus dan mengolahnya di memori, sehingga tetap cepat walaupun datanya terus bertambah |
 
-## How to Run
+## Analisis Spark
 
-### 1. Clone Repository
+| | Analisis | Cara | Hasil |
+|---|---|---|---|
+| 1 | Perbandingan suhu antar kota | DataFrame API | Rata-rata, maks, min, rentang suhu per kota |
+| 2 | Deteksi kondisi ekstrem | Spark SQL | Jumlah dan persentase kejadian per kota, beserta penyebabnya |
+| 3 | Tren suhu per jam | Spark SQL | Suhu, persentase hujan, dan kejadian ekstrem untuk tiap jam |
+| 4 | Jam pengiriman dan status kota | Spark SQL | Skor risiko per jam dan status terakhir tiap kota (aman, waspada, ekstrem) |
+| + | Prakiraan suhu | MLlib | Regresi linear dari jam, kelembapan, dan angin |
+
+Skor risiko per jam dihitung dari persentase kejadian ekstrem, persentase hujan, dan suhu di atas 32°C.
+Makin kecil skornya, makin aman jam itu untuk berangkat. Data duplikat dibuang dulu sebelum dihitung.
+
+Setiap analisis juga menghasilkan kesimpulan tertulis, misalnya:
+
+> Surabaya paling ekstrem: 58 dari 94 pengukuran (61.7%) melewati ambang, terutama karena kelembapan tinggi.
+
+Kesimpulan ini dicetak di terminal dan ditampilkan di bawah panel masing-masing di dashboard.
+
+## Screenshot
+
+| HDFS Web UI | Output Kafka consumer |
+|---|---|
+| ![HDFS Web UI](docs/screenshot-hdfs.png) | <img alt="Output Kafka consumer" src="https://github.com/user-attachments/assets/2ec348f3-636a-43c7-ba07-f14f6ce653a5" /> |
+
+Dashboard dalam mode gelap:
+
+<img src="docs/dashboard-dark.png" alt="Dashboard mode gelap" width="880">
+
+## Cara menjalankan
+
+Yang perlu disiapkan: Docker Desktop, Python 3.10+, dan koneksi internet.
+
+**1. Install dependensi**
 
 ```bash
 git clone https://github.com/baksoogoreng/weatherpulse-ets-bigdata
 cd weatherpulse-ets-bigdata
-```
-
-### 2. Setup Virtual Environment & Install Dependencies
-
-Mac/Linux:
-
-```bash
 python3 -m venv venv
-source venv/bin/activate
+source venv/bin/activate          # Windows: venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 
-Windows PowerShell:
-
-```powershell
-python -m venv venv
-venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-```
-
-### 3. Jalankan Kafka
+**2. Nyalakan Kafka dan Hadoop**
 
 ```bash
 docker compose -f docker-compose-kafka.yml -p weather-kafka up -d
-```
-
-Tunggu ±30 detik, lalu cek container:
-
-```bash
-docker ps
-```
-
-Buat Kafka topic:
-
-```bash
-docker exec kafka-broker kafka-topics --create --if-not-exists --topic weather-api --bootstrap-server localhost:9092 --partitions 1 --replication-factor 1
-
-docker exec kafka-broker kafka-topics --create --if-not-exists --topic weather-rss --bootstrap-server localhost:9092 --partitions 1 --replication-factor 1
-```
-
-Cek topic:
-
-```bash
-docker exec kafka-broker kafka-topics --list --bootstrap-server localhost:9092
-```
-
-Output yang diharapkan:
-
-```text
-weather-api
-weather-rss
-```
-
-### 4. Jalankan Hadoop
-
-```bash
 docker compose -f docker-compose-hadoop.yml -p weather-hadoop up -d
 ```
 
-Tunggu ±60 detik, lalu cek container:
+Tunggu sekitar 30 detik, lalu buat topic:
 
 ```bash
-docker ps
+docker exec kafka-broker kafka-topics --create --if-not-exists --topic weather-api --bootstrap-server localhost:9092 --partitions 1 --replication-factor 1
+docker exec kafka-broker kafka-topics --create --if-not-exists --topic weather-rss --bootstrap-server localhost:9092 --partitions 1 --replication-factor 1
 ```
 
-Buat direktori HDFS:
-
-```bash
-docker exec namenode hdfs dfs -mkdir -p /data/weather/api
-docker exec namenode hdfs dfs -mkdir -p /data/weather/rss
-docker exec namenode hdfs dfs -mkdir -p /data/weather/hasil
-docker exec namenode hdfs dfs -chmod -R 777 /data/weather/hasil
-```
-
-Verifikasi direktori HDFS:
-
-```bash
-docker exec namenode hdfs dfs -ls /data/weather
-```
-
-### 5. Jalankan Producer API Cuaca
-
-Producer API mengambil data cuaca real-time dari Open-Meteo dan mengirimkannya ke Kafka topic `weather-api`.
-
-```bash
-python kafka/producer_api.py
-```
-
-Jika sudah muncul log `Cycle completed`, hentikan producer dengan `Ctrl + C`.
-
-Cek data di Kafka:
-
-```bash
-docker exec kafka-broker kafka-console-consumer --topic weather-api --bootstrap-server localhost:9092 --from-beginning --max-messages 6
-```
-
-### 6. Jalankan Producer RSS Cuaca
-
-Producer RSS mengambil peringatan dini cuaca dari BMKG dan mengirimkannya ke Kafka topic `weather-rss`.
-
-```bash
-python kafka/producer_rss.py
-```
-
-Jika sudah muncul log `Cycle done`, hentikan producer dengan `Ctrl + C`.
-
-Cek data di Kafka:
-
-```bash
-docker exec kafka-broker kafka-console-consumer --topic weather-rss --bootstrap-server localhost:9092 --from-beginning --max-messages 5
-```
-
-### 7. Jalankan Consumer Kafka ke HDFS
-
-Consumer membaca topic `weather-api` dan `weather-rss`, lalu menyimpan data ke HDFS.
+**3. Jalankan pipeline** di tiga terminal terpisah:
 
 ```bash
 python kafka/consumer_to_hdfs.py
+python kafka/producer_api.py
+python kafka/producer_rss.py
 ```
 
-Jika consumer terlihat menunggu, jalankan producer API/RSS di terminal lain agar ada data baru.
+Kalau ingin tren per jam langsung terisi, jalankan juga `python kafka/backfill_api.py --days 3`.
 
-Cek data API di HDFS:
+**4. Jalankan Spark.** Build image-nya sekali saja, karena MLlib butuh numpy yang tidak ada di image resmi:
 
 ```bash
-docker exec namenode hdfs dfs -ls /data/weather/api
+docker build -t weatherpulse-spark spark/
+docker run --rm --network weatherpulse-net -v "$PWD:/app" -w /app weatherpulse-spark \
+  /opt/spark/bin/spark-submit spark/analysis_hdfs.py --once
 ```
 
-Cek data RSS di HDFS:
+Di Windows PowerShell, ganti `"$PWD:/app"` dengan `"${PWD}:/app"` dan `\` dengan `` ` ``.
+Tanpa `--once`, Spark akan mengulang analisis tiap 2 menit.
+
+**5. Buka dashboard**
 
 ```bash
-docker exec namenode hdfs dfs -ls /data/weather/rss
-```
-
-### 8. Jalankan Analisis Spark
-
-Analisis Spark membaca data dari HDFS dan menghasilkan 3 analisis:
-
-1. Perbandingan suhu antar kota
-2. Deteksi kondisi ekstrem
-3. Tren suhu per jam
-
-Windows PowerShell:
-
-```powershell
-docker run --rm -it `
-  --network weatherpulse-ets-bigdata_default `
-  -v "${PWD}:/app" `
-  -w /app `
-  spark:3.5.8-python3 `
-  /opt/spark/bin/spark-submit spark/analysis_hdfs.py
-```
-
-Mac/Linux:
-
-```bash
-docker run --rm -it \
-  --network weatherpulse-ets-bigdata_default \
-  -v "$PWD:/app" \
-  -w /app \
-  spark:3.5.8-python3 \
-  /opt/spark/bin/spark-submit spark/analysis_hdfs.py
-```
-
-Jika berhasil, terminal akan menampilkan:
-
-```text
-=== Raw Data ===
-=== Analisis 1: Perbandingan Suhu Antar Kota ===
-=== Analisis 2: Deteksi Kondisi Ekstrem ===
-=== Analisis 3: Tren Suhu Per Jam ===
-=== Cuaca Terkini Semua Kota ===
-=== Ringkasan Bisnis ===
-```
-
-### 9. Cek Hasil Analisis di HDFS
-
-Cek folder hasil:
-
-```bash
-docker exec namenode hdfs dfs -ls /data/weather/hasil
-```
-
-Output yang diharapkan:
-
-```text
-/data/weather/hasil/current_weather
-/data/weather/hasil/extreme_by_city
-/data/weather/hasil/hourly_temperature_trend
-/data/weather/hasil/temperature_by_city
-```
-
-Lihat hasil perbandingan suhu antar kota:
-
-```bash
-docker exec namenode hdfs dfs -cat /data/weather/hasil/temperature_by_city/*.json
-```
-
-Lihat hasil deteksi ekstrem:
-
-```bash
-docker exec namenode hdfs dfs -cat /data/weather/hasil/extreme_by_city/*.json
-```
-
-Lihat tren suhu per jam:
-
-```bash
-docker exec namenode hdfs dfs -cat /data/weather/hasil/hourly_temperature_trend/*.json
-```
-
-Lihat cuaca terkini:
-
-```bash
-docker exec namenode hdfs dfs -cat /data/weather/hasil/current_weather/*.json
-```
-
-### 10. Jalankan Dashboard (Serving Layer)
-
-Dashboard menyajikan data cuaca real-time, berita cuaca terkini, dan hasil analisis Spark dalam antarmuka web yang interaktif.
-
-```powershell
-# Pastikan berada di root folder proyek
 python dashboard/app.py
 ```
 
-Buka browser di: **[http://localhost:5000](http://localhost:5000)**
+Buka http://localhost:5000. Di Mac, port 5000 biasanya dipakai AirPlay, jadi jalankan
+`PORT=5050 python dashboard/app.py` dan buka http://localhost:5050.
 
----
-
-## 🔄 Alur Eksekusi Pipeline (Urutan Terminal)
-
-Untuk mendemonstrasikan pipeline secara utuh, gunakan minimal 4 terminal terpisah:
-
-1.  **Terminal 1 (Dashboard)**: `python dashboard/app.py` (Biarkan menyala untuk monitoring).
-2.  **Terminal 2 (Ingestion)**: `python kafka/producer_api.py` (Mengirim data ke Kafka).
-3.  **Terminal 3 (Storage)**: `python kafka/consumer_to_hdfs.py` (Menyimpan stream ke HDFS).
-4.  **Terminal 4 (Analytics)**: Jalankan Spark analysis (Langkah 8). Dashboard akan otomatis update grafiknya setelah Spark selesai.
-
----
-
-## 🛠️ Troubleshooting
-
-Jika Kafka topic belum muncul, jalankan ulang command create topic pada langkah 3.
-
-Jika folder HDFS belum ada, jalankan ulang command `mkdir` pada langkah 4.
-
-Jika hasil Spark tidak muncul di `/data/weather/hasil`, jalankan:
+<details>
+<summary><b>Perintah untuk mengecek tiap tahap</b></summary>
 
 ```bash
-docker exec namenode hdfs dfs -chmod -R 777 /data/weather/hasil
+# isi topic
+docker exec kafka-broker kafka-console-consumer --topic weather-api --bootstrap-server localhost:9092 --from-beginning --max-messages 6
+
+# consumer group dan LAG
+docker exec kafka-broker kafka-consumer-groups --bootstrap-server localhost:9092 --describe --group weatherpulse-hdfs-consumer
+
+# file di HDFS
+docker exec namenode hdfs dfs -ls -R /data/weather
+
+# hasil Spark
+docker exec namenode hdfs dfs -cat '/data/weather/hasil/extreme_by_city/*.json'
 ```
 
-Lalu jalankan ulang analisis Spark.
+Pada output `--describe`, kolom `LAG` menunjukkan jumlah event yang belum diproses consumer. Angka 0 berarti
+semua event sudah tersimpan ke HDFS. Selama event masih di buffer (paling lama 2 menit), LAG bisa lebih dari 0
+dan akan kembali 0 setelah buffer disimpan.
 
-Jika Spark lokal Windows error `winutils.exe` atau gagal connect ke datanode HDFS, gunakan command Docker Spark pada langkah 8.
+HDFS Web UI ada di http://localhost:9870.
 
-## 📸 Screenshot
+Untuk mematikan semuanya:
 
-### HDFS Web UI
+```bash
+docker compose -f docker-compose-kafka.yml -p weather-kafka down
+docker compose -f docker-compose-hadoop.yml -p weather-hadoop down
+```
 
-![HDFS Web UI](docs/screenshot-hdfs.png)
+</details>
 
-### Kafka Consumer Output
-<img width="1183" height="823" alt="Image" src="https://github.com/user-attachments/assets/2ec348f3-636a-43c7-ba07-f14f6ce653a5" />
+## Struktur folder
 
+```text
+├── docker-compose-kafka.yml
+├── docker-compose-hadoop.yml
+├── hadoop.env
+├── kafka/
+│   ├── producer_api.py
+│   ├── producer_rss.py
+│   ├── backfill_api.py
+│   └── consumer_to_hdfs.py
+├── spark/
+│   ├── Dockerfile
+│   ├── analysis_hdfs.py      # analisis utama, membaca dari HDFS
+│   ├── analysis.py           # versi lama, membaca file lokal
+│   └── analysis.ipynb
+├── dashboard/
+│   ├── app.py
+│   ├── templates/index.html
+│   └── static/               # style.css, app.js
+└── docs/                     # screenshot
+```
 
-### Dashboard Berjalan
-<img width="1600" height="965" alt="Image" src="https://github.com/user-attachments/assets/b654561a-2137-49f9-bc6d-1f76cade0124" />
-<img width="1600" height="953" alt="Image" src="https://github.com/user-attachments/assets/60552f18-937e-42ed-afd5-a8905ed70c5f" />
-<img width="1600" height="457" alt="Image" src="https://github.com/user-attachments/assets/d6733409-eb06-467d-a80c-0ca293bf659a" />
+## Tantangan
 
+| Masalah | Solusi |
+|---|---|
+| Spark di Windows gagal membaca HDFS di Docker | Spark dijalankan di container yang satu network dengan Hadoop |
+| Consumer di laptop tidak bisa menulis ke HDFS lewat WebHDFS, karena NameNode mengarahkan upload ke alamat internal DataNode | Port DataNode dibuka dan alamatnya diarahkan ke `localhost:9864` |
+| Spark gagal menulis ke `/data/weather/hasil` | Izin folder dibuka oleh consumer, dan Spark berjalan sebagai user HDFS yang sama |
+| Feed RSS dari soal tidak bisa diakses (Tempo 403, Kompas 404) | Diganti gabungan BMKG, Tempo nasional, dan CNN Indonesia, dengan filter kata kunci cuaca |
+| Grafik tren per jam masih kosong di awal demo | Ditambah `backfill_api.py` yang mengirim data per jam lewat Kafka |
+| Container Spark memakai zona waktu UTC, sehingga jam di laporan mundur 7 jam | Waktu laporan dihitung dalam WIB |
 
----
+<details>
+<summary><b>Perbaikan setelah demo ETS</b></summary>
 
-## 💡 Tantangan & Solusi
+| Sebelumnya | Sekarang |
+|---|---|
+| Analisis belum memakai Spark SQL | Analisis 2, 3, dan 4 memakai Spark SQL |
+| Belum ada kesimpulan untuk tiap analisis | Kesimpulan dibuat otomatis dan tampil di dashboard |
+| Pertanyaan soal waktu pengiriman belum dijawab | Ada skor risiko per jam dan rekomendasi jam |
+| Data cuaca terkini berisi semua baris, bukan data terakhir per kota | Diambil pengukuran terakhir tiap kota |
+| Data duplikat ikut dihitung | Duplikat dibuang |
+| Dua flush dalam detik yang sama saling menimpa file di HDFS. Saat diuji, dari 564 event hanya 260 yang tersimpan | Nama file dibuat unik, offset Kafka baru di-commit setelah data tersimpan |
+| Consumer menulis lewat `docker cp` | Menulis langsung lewat library `hdfs` |
+| Network di perintah Spark salah nama | Network diberi nama tetap `weatherpulse-net` |
+| Producer memantau 11 kota | 6 kota sesuai soal, kota lain bisa diaktifkan dengan `EXTRA_CITIES=1` |
+| Belum ada MLlib | Ada regresi linear untuk prakiraan suhu |
+| Dashboard campur bahasa Inggris dan Indonesia, judul berita bisa menyisipkan HTML | Tampilan baru, teks aman, mendukung mode gelap dan layar HP |
 
-| Tantangan | Solusi |
-|-----------|--------|
-| Izin tulis Spark ke HDFS (Mkdirs failed) | Menambahkan command `chmod -R 777` pada folder `/data/weather` di HDFS agar user Spark dalam container memiliki akses tulis. |
-| Koneksi Spark Windows ke HDFS Docker sering *timeout* | Menggunakan Docker Spark Image (`spark:3.5.8-python3`) yang berada dalam network yang sama dengan Hadoop untuk performa yang lebih stabil. |
-| Data RSS seringkali tercampur dengan berita umum | Implementasi *keyword filtering* (cuaca, hujan, banjir, dsb) pada producer untuk memastikan hanya berita relevan yang dikirim ke Kafka. |
-| Port Dashboard (5000) sudah digunakan aplikasi lain | Memastikan tidak ada aplikasi Flask/Node.js lain yang berjalan di port 5000, atau mengubah port di `app.run(port=5001)`. |
+</details>
 
----
+## Keterbatasan
+
+- Cuaca diukur per kota, sedangkan kondisi di jalan antarkota bisa berbeda.
+- Hampir semua kejadian ekstrem disebabkan kelembapan > 90%, karena kota pesisir memang lembap di musim hujan.
+  Untuk truk, hujan lebat dan angin lebih berpengaruh, tapi ambangnya kami ikuti dari soal.
+- "Hujan" diambil dari kode cuaca, yang juga menghitung gerimis ringan. Curah hujan dalam mm belum dipakai.
+- Bobot skor risiko kami tentukan sendiri, belum dicocokkan dengan data keterlambatan pengiriman.
+- HDFS dan Kafka masing-masing hanya satu node.
+
+Rencana berikutnya: memakai data curah hujan dan hembusan angin, menilai risiko per rute (misalnya
+Jakarta–Semarang–Surabaya), dan menghubungkan peringatan BMKG dengan status kota.
+
+## Tim
+
+Kelompok 1, ETS Big Data 2026, Departemen Teknologi Informasi ITS.
+
+| Nama | NIM | Kontribusi |
+|---|---|---|
+| Tasya Aulia Darmawan | 5027241009 | Setup Docker (Hadoop dan Kafka), Kafka topic, konfigurasi HDFS, troubleshooting |
+| Rayhan Agnan Kusuma | 5027241102 | `producer_api.py`, integrasi Open-Meteo |
+| Az Zahra Tasya Adelia | 5027241087 | `producer_rss.py` dan `consumer_to_hdfs.py` |
+| Dimas Satya Andhika | 5027241032 | Analisis Spark dan kesimpulannya |
+| Raya Ahmad Syarif | 5027241041 | Dashboard Flask |

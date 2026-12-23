@@ -2,9 +2,10 @@ services:
   namenode:
     image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
     container_name: namenode
+    hostname: namenode
     ports:
-      - "9870:9870"   # Web UI
-      - "8020:8020"   # HDFS port
+      - "9870:9870"   # Web UI + WebHDFS
+      - "8020:8020"   # HDFS RPC
     environment:
       - CLUSTER_NAME=weatherpulse
     env_file:
@@ -14,8 +15,19 @@ services:
   datanode:
     image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
     container_name: datanode
+    hostname: datanode
     depends_on:
       - namenode
+    ports:
+      - "9864:9864"   # WebHDFS data transfer (dipakai consumer_to_hdfs.py dari host)
+    environment:
+      - SERVICE_PRECONDITION=namenode:9870
     env_file:
       - hadoop.env
     mem_limit: 512m
+
+# Nama network dibuat tetap supaya container Spark bisa bergabung dengan
+# `docker run --network weatherpulse-net`, apa pun nama folder/proyeknya.
+networks:
+  default:
+    name: weatherpulse-net

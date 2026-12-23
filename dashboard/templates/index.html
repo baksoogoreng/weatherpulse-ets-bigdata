@@ -3,522 +3,157 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="WeatherPulse — Dashboard monitor cuaca real-time 6 kota besar Indonesia dengan analisis Spark">
-  <title>WeatherPulse — Monitor Cuaca Indonesia</title>
+  <meta name="description" content="WeatherPulse: monitor cuaca 6 kota simpul logistik Indonesia (Kafka, HDFS, Spark, Flask)">
+  <title>WeatherPulse · Monitor Cuaca Logistik</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⛅</text></svg>">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 </head>
 <body>
 
-<!-- ========== SIDEBAR ========== -->
-<aside class="sidebar">
-  <div class="sidebar-logo">⚡</div>
-  <div class="sidebar-brand">WeatherPulse</div>
-  <nav class="sidebar-nav">
-    <a href="#sectionLive" class="sidebar-btn active" title="Dashboard">🏠</a>
-    <a href="#sectionSpark" class="sidebar-btn" title="Analisis Spark">📊</a>
-    <a href="#sectionRSS" class="sidebar-btn" title="Berita Cuaca">📰</a>
-    <a href="#sectionCities" class="sidebar-btn" title="Semua Kota">📍</a>
-  </nav>
-  <div class="sidebar-bottom">
-    <div class="sidebar-dot" id="statusDot" title="Status koneksi"></div>
-  </div>
-</aside>
-
-<!-- ========== MAIN ========== -->
-<div class="main-wrapper">
-
-  <!-- Top Bar -->
-  <div class="topbar">
-    <div class="topbar-search">
-      <span class="topbar-search-icon">🔍</span>
-      <input type="text" id="searchInput" placeholder="Cari Kota (contoh: Jakarta)...">
-    </div>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="#">
+      <span class="brand-mark" aria-hidden="true">⛅</span>
+      <span>
+        <span class="brand-name">WeatherPulse</span><br>
+        <span class="brand-sub">Monitor cuaca untuk pengiriman darat</span>
+      </span>
+    </a>
+    <nav class="nav" aria-label="Navigasi bagian">
+      <a href="#ringkasan">Ringkasan</a>
+      <a href="#live">Live</a>
+      <a href="#analisis">Analisis Spark</a>
+      <a href="#berita">Berita</a>
+    </nav>
     <div class="topbar-right">
-      <span class="topbar-status" id="lastUpdated">—</span>
-      <div class="topbar-user">
-        <div class="topbar-avatar">⛅</div>
-        <span class="topbar-username">WeatherPulse</span>
-      </div>
+      <label class="search">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="search" id="searchInput" placeholder="Cari kota…" aria-label="Cari kota">
+      </label>
+      <span class="refresh" id="refreshState" role="status"><span class="dot"></span><span id="lastUpdated">Memuat…</span></span>
     </div>
   </div>
+</header>
 
-  <!-- Content -->
-  <div class="content">
+<main>
 
-    <!-- ====== ROW 1: Hero + Highlight ====== -->
-    <div class="row" id="sectionLive">
-      <!-- Hero Card (Main City) -->
-      <div class="col-main">
-        <div class="hero-card fade-in" id="heroCard">
-          <div class="hero-left">
-            <div class="hero-location" id="heroLocation">📍 Indonesia</div>
-            <div class="hero-day" id="heroDay">—</div>
-            <div class="hero-date" id="heroDate">—</div>
-            <div class="hero-temp" id="heroTemp">—<span>°C</span></div>
-            <div class="hero-range" id="heroRange">—</div>
-          </div>
-          <div class="hero-right">
-            <div class="hero-weather-icon" id="heroIcon">🌡️</div>
-            <div class="hero-weather-label" id="heroLabel">—</div>
-            <div class="hero-feels" id="heroFeels">—</div>
-          </div>
-        </div>
+  <!-- ===== Status pipeline ===== -->
+  <section aria-label="Status pipeline">
+    <div class="pipeline" id="pipeline"></div>
+  </section>
 
-        <!-- Hourly Trend Strip -->
-        <div class="card">
-          <div class="card-header">
-            <span class="card-title">Today / Hourly</span>
-            <span class="section-badge badge-spark">SPARK</span>
-          </div>
-          <div class="card-body">
-            <div class="hourly-strip" id="hourlyStrip">
-              <div class="empty-state"><div class="empty-icon">📈</div><div class="empty-text">Menunggu data tren per jam…</div></div>
-            </div>
-          </div>
-        </div>
-      </div>
+  <!-- ===== Jawaban pertanyaan bisnis ===== -->
+  <section id="ringkasan">
+    <div class="section-head">
+      <h2>Jawaban hari ini</h2>
+      <p>Kota mana yang paling ekstrem, dan kapan waktu terbaik untuk mengirim?</p>
+    </div>
+    <div class="answers">
+      <div class="card answer" id="answerExtreme"></div>
+      <div class="card answer" id="answerWindow"></div>
+      <div class="card answer" id="answerStatus"></div>
+    </div>
+  </section>
 
-      <!-- Right Side: Today Highlight + Other Cities -->
-      <div class="col-side">
-        <div class="card">
-          <div class="card-header">
-            <span class="card-title">Today Highlight</span>
-          </div>
-          <div class="card-body">
-            <div class="highlight-grid" id="highlightGrid">
-              <div class="highlight-item">
-                <div class="highlight-label">Suhu Rata-rata</div>
-                <div class="highlight-value temp" id="hlAvgTemp">—</div>
-                <div class="highlight-detail" id="hlAvgTempDetail">Menunggu data…</div>
-              </div>
-              <div class="highlight-item">
-                <div class="highlight-label">Kelembapan Tertinggi</div>
-                <div class="highlight-value humidity" id="hlHumidity">—</div>
-                <div class="highlight-detail" id="hlHumidityDetail">—</div>
-              </div>
-              <div class="highlight-item">
-                <div class="highlight-label">Kec. Angin Maks</div>
-                <div class="highlight-value wind" id="hlWind">—</div>
-                <div class="highlight-detail" id="hlWindDetail">—</div>
-              </div>
-              <div class="highlight-item">
-                <div class="highlight-label">Event Ekstrem</div>
-                <div class="highlight-value extreme" id="hlExtreme">0</div>
-                <div class="highlight-detail" id="hlExtremeDetail">Semua kota normal</div>
-              </div>
-            </div>
-          </div>
-        </div>
+  <!-- ===== Live ===== -->
+  <section id="live">
+    <div class="section-head">
+      <h2>Kondisi terkini per kota</h2>
+      <span class="tag">Live · Kafka</span>
+      <p id="liveCaption"></p>
+    </div>
+    <div class="cities" id="citiesGrid"></div>
+    <div class="temp-legend" style="margin-top:10px" aria-label="Legenda warna suhu">
+      <span>Warna garis kiri = suhu:</span>
+      <span><i style="background:var(--temp-1)"></i>&lt; 26°C</span>
+      <span><i style="background:var(--temp-2)"></i>26–30°C</span>
+      <span><i style="background:var(--temp-3)"></i>30–33°C</span>
+      <span><i style="background:var(--temp-4)"></i>≥ 33°C</span>
+    </div>
+  </section>
 
-        <!-- Other Cities -->
-        <div id="sectionCities">
-          <div class="section-head">
-            <span class="section-label">Other Cities</span>
-            <span class="section-badge badge-live">LIVE</span>
-          </div>
-          <div class="cities-grid" id="citiesGrid">
-            <div class="empty-state" style="grid-column:1/-1"><div class="empty-icon">📡</div><div class="empty-text">Menunggu data live…</div><div class="empty-hint">Jalankan <code>python kafka/producer_api.py</code></div></div>
-          </div>
-        </div>
-      </div>
+  <!-- ===== Analisis Spark ===== -->
+  <section id="analisis">
+    <div class="section-head">
+      <h2>Analisis Spark</h2>
+      <span class="tag">Batch · HDFS</span>
+      <p id="sparkCaption"></p>
     </div>
 
-    <!-- Business Summary -->
-    <div class="biz-summary" id="bizSummary" style="display:none">
-      <div class="biz-title">💡 Ringkasan Bisnis</div>
-      <div class="biz-text" id="bizText"></div>
-    </div>
-
-    <!-- ====== ROW 2: Spark Analysis ====== -->
-    <section id="sectionSpark">
-      <div class="section-head">
-        <span class="section-label">⚡ Hasil Analisis Spark</span>
-        <span class="section-badge badge-spark">SPARK</span>
-      </div>
-      <div class="row">
-        <div class="col-main">
-          <div class="card">
-            <div class="card-header"><span class="card-title">🌡️ Perbandingan Suhu Antar Kota</span></div>
-            <div class="card-body" id="tempTableWrap">
-              <div class="empty-state"><div class="empty-icon">📊</div><div class="empty-text">Belum ada hasil analisis Spark</div><div class="empty-hint">Jalankan <code>spark/analysis.py</code> terlebih dahulu</div></div>
-            </div>
-          </div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head"><h3>1 · Perbandingan suhu antar kota</h3><span class="hint">DataFrame API</span></div>
+        <div class="card-body">
+          <div class="table-wrap" id="tempTable"></div>
+          <p class="insight" id="insightTemperature"></p>
         </div>
-        <div class="col-side">
-          <div class="card">
-            <div class="card-header"><span class="card-title">⚠️ Deteksi Kondisi Ekstrem</span></div>
-            <div class="card-body" id="extremeTableWrap">
-              <div class="empty-state"><div class="empty-icon">🛡️</div><div class="empty-text">Belum ada data kondisi ekstrem</div></div>
-            </div>
-          </div>
-        </div>
-      </div>
-      <!-- Hourly Trend Chart -->
-      <div class="card" style="margin-top:20px">
-        <div class="card-header"><span class="card-title">📈 Tren Suhu Per Jam</span></div>
-        <div class="card-body"><div class="chart-wrap"><canvas id="hourlyChart"></canvas></div></div>
-      </div>
-    </section>
-
-    <!-- ====== ROW 3: RSS News ====== -->
-    <section id="sectionRSS">
-      <div class="section-head">
-        <span class="section-label">📰 Berita Cuaca Terbaru</span>
-        <span class="section-badge badge-rss">RSS FEED</span>
       </div>
       <div class="card">
+        <div class="card-head"><h3>2 · Deteksi kondisi ekstrem</h3><span class="hint">Spark SQL</span></div>
         <div class="card-body">
-          <ul class="news-list" id="newsList">
-            <div class="empty-state"><div class="empty-icon">📰</div><div class="empty-text">Belum ada berita cuaca</div><div class="empty-hint">Jalankan <code>python kafka/producer_rss.py</code></div></div>
-          </ul>
+          <div class="table-wrap" id="extremeTable"></div>
+          <p class="insight" id="insightExtreme"></p>
         </div>
       </div>
-    </section>
-
-  </div>
-
-  <footer class="footer">⛅ WeatherPulse — Kelompok 1 · ETS Big Data 2026 · Auto-refresh setiap 30 detik</footer>
-</div>
-
-<script>
-// =========================================================================
-// [RayaAhmadSyarif]: Frontend — fetch /api/data setiap 30 detik
-// =========================================================================
-const REFRESH_MS = 30000;
-let hourlyChartInstance = null;
-
-const DAYS_ID = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
-const MONTHS_ID = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agt','Sep','Okt','Nov','Des'];
-
-function tempClass(t) {
-  if (t == null) return '';
-  if (t >= 35) return 'hot';
-  if (t >= 30) return 'warm';
-  if (t >= 25) return 'cool';
-  return 'cold';
-}
-
-// Hourly trend icon guess
-function hourIcon(avgT) {
-  if (avgT >= 32) return '☀️';
-  if (avgT >= 28) return '⛅';
-  if (avgT >= 25) return '🌤️';
-  return '🌙';
-}
-
-// ---- Hero Card: hottest city ----
-function renderHero(data) {
-  if (!data || !data.length) {
-    document.getElementById('heroLocation').innerHTML = `📍 Tidak Ditemukan`;
-    document.getElementById('heroDay').textContent = '—';
-    document.getElementById('heroDate').textContent = '—';
-    document.getElementById('heroTemp').innerHTML = `—<span>°C</span>`;
-    document.getElementById('heroRange').textContent = '—';
-    document.getElementById('heroIcon').textContent = '🤷';
-    document.getElementById('heroLabel').textContent = '—';
-    document.getElementById('heroFeels').textContent = '—';
-    const heroEl = document.getElementById('heroCard');
-    const existingBadge = heroEl.querySelector('.hero-extreme-badge');
-    if (existingBadge) existingBadge.remove();
-    return;
-  }
-  // Pick hottest city
-  const sorted = [...data].sort((a,b) => (b.temperature ?? 0) - (a.temperature ?? 0));
-  const c = sorted[0];
-  const temp = c.temperature ?? c.temperature_2m ?? 0;
-  const hum = c.humidity ?? c.relative_humidity_2m ?? 0;
-  const wind = c.wind_speed ?? c.wind_speed_10m ?? 0;
-  const now = new Date();
-
-  document.getElementById('heroLocation').innerHTML = `📍 ${c.kota || c.nama_kota}`;
-  document.getElementById('heroDay').textContent = DAYS_ID[now.getDay()];
-  document.getElementById('heroDate').textContent = `${now.getDate()} ${MONTHS_ID[now.getMonth()]}, ${now.getFullYear()}`;
-  document.getElementById('heroTemp').innerHTML = `${temp.toFixed(1)}<span>°C</span>`;
-
-  // Find range from all data
-  const temps = data.map(d => d.temperature ?? d.temperature_2m).filter(v => v != null);
-  document.getElementById('heroRange').textContent = `High: ${Math.max(...temps).toFixed(0)} Low: ${Math.min(...temps).toFixed(0)}`;
-
-  const info = {icon: c.weather_icon || '🌡️', label: c.weather_label || ''};
-  document.getElementById('heroIcon').textContent = info.icon;
-  document.getElementById('heroLabel').textContent = info.label;
-  document.getElementById('heroFeels').textContent = `💧 ${hum}%  💨 ${wind} km/h`;
-
-  // Extreme badge
-  const isExtreme = (wind > 40) || (hum > 90) || (temp > 35);
-  const heroEl = document.getElementById('heroCard');
-  const existingBadge = heroEl.querySelector('.hero-extreme-badge');
-  if (existingBadge) existingBadge.remove();
-  if (isExtreme) {
-    const badge = document.createElement('div');
-    badge.className = 'hero-extreme-badge';
-    badge.textContent = '⚠ Kondisi Ekstrem';
-    heroEl.querySelector('.hero-left').appendChild(badge);
-  }
-}
-
-// ---- City Cards (Other Cities — all except hero) ----
-function renderCities(data) {
-  const grid = document.getElementById('citiesGrid');
-  if (!data || !data.length) {
-    grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1"><div class="empty-icon">❌</div><div class="empty-text">Tidak ada kota yang cocok</div></div>';
-    return;
-  }
-  const sorted = [...data].sort((a,b) => (b.temperature ?? 0) - (a.temperature ?? 0));
-  // Show all 6 cities but hero is first, rest are "other"
-  const others = sorted.slice(1);
-
-  grid.innerHTML = others.map(c => {
-    const t = c.temperature ?? c.temperature_2m ?? 0;
-    const h = c.humidity ?? c.relative_humidity_2m ?? 0;
-    const w = c.wind_speed ?? c.wind_speed_10m ?? 0;
-    const icon = c.weather_icon || '🌡️';
-    const isEx = (w > 40) || (h > 90) || (t > 35);
-
-    return `<div class="city-card fade-in ${isEx ? 'extreme-city' : ''}">
-      <div class="city-left">
-        <div class="city-temp-big ${tempClass(t)}">${t.toFixed(0)}°</div>
-        <div class="city-name">${c.kota || c.nama_kota}</div>
-        <div class="city-meta-small">💧${h}% 💨${w}km/h</div>
-      </div>
-      <div class="city-right">
-        <span class="city-icon-big">${icon}</span>
-        ${isEx ? '<span class="city-extreme-dot">⚠ ekstrem</span>' : ''}
-      </div>
-    </div>`;
-  }).join('');
-}
-
-// ---- Highlight Stats ----
-function renderHighlight(liveData, sparkData) {
-  const data = liveData || (sparkData && sparkData.current_weather) || [];
-  if (!data.length) return;
-
-  const temps = data.map(d => d.temperature ?? d.temperature_2m).filter(v => v != null);
-  const hums = data.map(d => d.humidity ?? d.relative_humidity_2m).filter(v => v != null);
-  const winds = data.map(d => d.wind_speed ?? d.wind_speed_10m).filter(v => v != null);
-
-  if (temps.length) {
-    const avg = (temps.reduce((a,b)=>a+b,0)/temps.length).toFixed(1);
-    document.getElementById('hlAvgTemp').textContent = avg + '°C';
-    document.getElementById('hlAvgTempDetail').textContent = `Min ${Math.min(...temps).toFixed(1)}° — Max ${Math.max(...temps).toFixed(1)}°`;
-  }
-  if (hums.length) {
-    const mx = Math.max(...hums);
-    document.getElementById('hlHumidity').textContent = mx + '%';
-    const cityH = data.find(d => (d.humidity ?? d.relative_humidity_2m) === mx);
-    document.getElementById('hlHumidityDetail').textContent = cityH ? (cityH.kota || cityH.nama_kota) : '';
-  }
-  if (winds.length) {
-    const mx = Math.max(...winds);
-    document.getElementById('hlWind').textContent = mx.toFixed(1) + ' km/h';
-    const cityW = data.find(d => (d.wind_speed ?? d.wind_speed_10m) === mx);
-    document.getElementById('hlWindDetail').textContent = cityW ? (cityW.kota || cityW.nama_kota) : '';
-  }
-
-  const extremeCount = data.filter(d => {
-    const t = d.temperature ?? d.temperature_2m;
-    const h = d.humidity ?? d.relative_humidity_2m;
-    const w = d.wind_speed ?? d.wind_speed_10m;
-    return (w > 40) || (h > 90) || (t > 35);
-  }).length;
-  document.getElementById('hlExtreme').textContent = extremeCount;
-  document.getElementById('hlExtremeDetail').textContent = extremeCount > 0
-    ? extremeCount + ' kota dalam kondisi ekstrem' : 'Semua kota normal';
-}
-
-// ---- Hourly Strip (from Spark hourly trend) ----
-function renderHourlyStrip(data) {
-  const strip = document.getElementById('hourlyStrip');
-  if (!data || !data.length) return;
-  const sorted = [...data].sort((a,b) => a.hour - b.hour);
-
-  strip.innerHTML = sorted.map(d => `
-    <div class="hour-pill fade-in">
-      <span class="hour-pill-time">${String(d.hour).padStart(2,'0')}:00</span>
-      <span class="hour-pill-icon">${hourIcon(d.avg_temperature)}</span>
-      <span class="hour-pill-temp">${d.avg_temperature?.toFixed(0) ?? '—'}°</span>
     </div>
-  `).join('');
-}
 
-// ---- Temperature Comparison Table ----
-function renderTempTable(data) {
-  const wrap = document.getElementById('tempTableWrap');
-  if (!data || !data.length) {
-    wrap.innerHTML = '<div class="empty-state"><div class="empty-icon">🔍</div><div class="empty-text">Tidak ada kota yang cocok</div></div>';
-    return;
-  }
-
-  let html = `<table class="analysis-table"><thead><tr>
-    <th>Kota</th><th>Rata-rata</th><th>Max</th><th>Min</th><th>Events</th>
-  </tr></thead><tbody>`;
-  data.forEach(r => {
-    html += `<tr>
-      <td class="table-city-name">${r.nama_kota || r.kode_kota}</td>
-      <td class="temp-val ${tempClass(r.avg_temperature)}">${r.avg_temperature?.toFixed(1) ?? '—'}°C</td>
-      <td class="temp-val hot">${r.max_temperature?.toFixed(1) ?? '—'}°C</td>
-      <td class="temp-val cool">${r.min_temperature?.toFixed(1) ?? '—'}°C</td>
-      <td>${r.event_count ?? '—'}</td>
-    </tr>`;
-  });
-  html += '</tbody></table>';
-  wrap.innerHTML = html;
-}
-
-// ---- Extreme Table ----
-function renderExtremeTable(data) {
-  const wrap = document.getElementById('extremeTableWrap');
-  if (!data || !data.length) {
-    wrap.innerHTML = '<div class="empty-state"><div class="empty-icon">✅</div><div class="empty-text">Tidak ada kondisi ekstrem</div><div class="empty-hint">wind > 40 km/h OR humidity > 90% OR temp > 35°C</div></div>';
-    return;
-  }
-  let html = `<table class="analysis-table"><thead><tr>
-    <th>Kota</th><th>Jumlah</th><th>Max Suhu</th><th>Max Hum</th><th>Alasan</th>
-  </tr></thead><tbody>`;
-  data.forEach(r => {
-    const reasons = Array.isArray(r.reasons) ? r.reasons.join('; ') : (r.reasons || '—');
-    html += `<tr>
-      <td class="table-city-name">${r.nama_kota || r.kode_kota}</td>
-      <td><span class="extreme-pill">${r.extreme_count}</span></td>
-      <td class="temp-val hot">${r.max_temperature?.toFixed(1) ?? '—'}°C</td>
-      <td>${r.max_humidity ?? '—'}%</td>
-      <td style="font-size:11px;max-width:160px;word-break:break-word">${reasons}</td>
-    </tr>`;
-  });
-  html += '</tbody></table>';
-  wrap.innerHTML = html;
-}
-
-// ---- Hourly Chart ----
-function renderHourlyChart(data) {
-  if (!data || !data.length) return;
-  const sorted = [...data].sort((a,b) => a.hour - b.hour);
-  const labels = sorted.map(d => d.hour.toString().padStart(2,'0') + ':00');
-
-  if (hourlyChartInstance) hourlyChartInstance.destroy();
-  const ctx = document.getElementById('hourlyChart').getContext('2d');
-
-  hourlyChartInstance = new Chart(ctx, {
-    type: 'line',
-    data: {
-      labels,
-      datasets: [
-        { label: 'Rata-rata (°C)', data: sorted.map(d => d.avg_temperature), borderColor: '#f7c948', backgroundColor: 'rgba(247,201,72,0.08)', fill: true, tension: .4, pointRadius: 4, pointBackgroundColor: '#f7c948', borderWidth: 2 },
-        { label: 'Max (°C)', data: sorted.map(d => d.max_temperature), borderColor: '#f45d7f', backgroundColor: 'transparent', borderDash: [6,3], tension: .4, pointRadius: 3, borderWidth: 1.5 },
-        { label: 'Min (°C)', data: sorted.map(d => d.min_temperature), borderColor: '#36d6e7', backgroundColor: 'transparent', borderDash: [6,3], tension: .4, pointRadius: 3, borderWidth: 1.5 }
-      ]
-    },
-    options: {
-      responsive: true, maintainAspectRatio: false,
-      plugins: {
-        legend: { labels: { color: '#8892b0', font: { family: 'Inter', size: 12 }, usePointStyle: true, padding: 20 } },
-        tooltip: { backgroundColor: 'rgba(26,31,55,0.95)', titleColor: '#e8ecf4', bodyColor: '#8892b0', borderColor: 'rgba(255,255,255,0.08)', borderWidth: 1, cornerRadius: 10, padding: 12 }
-      },
-      scales: {
-        x: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#5a6480', font: { family: 'Inter', size: 11 } } },
-        y: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#5a6480', font: { family: 'Inter', size: 11 }, callback: v => v + '°' } }
-      }
-    }
-  });
-}
-
-// ---- RSS News ----
-function renderNews(data) {
-  const list = document.getElementById('newsList');
-  if (!data || !data.length) return;
-  list.innerHTML = data.slice(0, 8).map(n => {
-    const url = n.url || '#';
-    // Ekstrak URL gambar jika ada
-    const imgMatch = n.summary ? n.summary.match(/<img[^>]+src=["']([^"']+)["']/i) : null;
-    const imgSrc = imgMatch ? imgMatch[1] : null;
-    // Bersihkan HTML dari summary untuk teks murni
-    const cleanSummary = n.summary ? n.summary.replace(/<[^>]*>?/gm, '').trim() : '';
-
-    return `<li><a class="news-item" href="${url}" target="_blank" rel="noopener">
-      ${imgSrc ? `<img src="${imgSrc}" class="news-thumb" alt="thumbnail" loading="lazy">` : `<span class="news-icon">📄</span>`}
-      <div class="news-body">
-        <div class="news-title">${n.title || 'Tanpa judul'}</div>
-        ${cleanSummary ? `<div class="news-summary">${cleanSummary}</div>` : ''}
-        <div class="news-meta"><span class="news-source">${n.source || '—'}</span><span>${n.published_at || n.fetched_at || ''}</span></div>
+    <div class="grid-2-even" style="margin-top:16px">
+      <div class="card">
+        <div class="card-head"><h3>3 · Tren suhu per jam</h3><span class="hint">Spark SQL · MLlib</span></div>
+        <div class="card-body">
+          <div class="legend" id="hourlyLegend">
+            <span><i class="line"></i>Rata-rata semua kota</span>
+            <span><i class="band"></i>Rentang min–maks</span>
+            <span id="legendForecast" hidden><i class="line dash"></i>Prakiraan regresi linear</span>
+          </div>
+          <div class="chart-wrap"><canvas id="hourlyChart" role="img" aria-label="Grafik garis suhu rata-rata per jam"></canvas></div>
+          <details class="table-view"><summary>Lihat sebagai tabel</summary><div class="table-wrap" id="hourlyTable"></div></details>
+          <p class="insight" id="insightHourly"></p>
+        </div>
       </div>
-    </a></li>`;
-  }).join('');
-}
+      <div class="card">
+        <div class="card-head"><h3>4 · Risiko pengiriman per jam</h3><span class="hint">Spark SQL</span></div>
+        <div class="card-body">
+          <div class="legend">
+            <span><i class="bar"></i>Skor risiko (makin rendah makin aman)</span>
+            <span><i class="bar good"></i>3 jam teraman</span>
+          </div>
+          <div class="chart-wrap"><canvas id="riskChart" role="img" aria-label="Grafik batang skor risiko pengiriman per jam"></canvas></div>
+          <details class="table-view"><summary>Lihat sebagai tabel</summary><div class="table-wrap" id="riskTable"></div></details>
+          <p class="insight" id="insightDelivery"></p>
+        </div>
+      </div>
+    </div>
+  </section>
 
-// ---- Business Summary ----
-function renderBiz(sparkData) {
-  const el = document.getElementById('bizSummary');
-  const txt = document.getElementById('bizText');
-  const ex = sparkData?.extreme_by_city;
-  const tp = sparkData?.temperature_by_city;
-  const hr = sparkData?.hourly_temperature_trend;
-  let lines = [];
+  <!-- ===== Berita ===== -->
+  <section id="berita">
+    <div class="section-head">
+      <h2>Peringatan &amp; berita cuaca</h2>
+      <span class="tag">Live · Kafka</span>
+      <p id="newsCaption"></p>
+    </div>
+    <div class="grid-2-even">
+      <div class="card">
+        <div class="card-head"><h3>Peringatan dini BMKG</h3><span class="hint" id="alertCount"></span></div>
+        <div class="card-body"><ul class="alerts" id="alertList"></ul></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Berita media</h3><span class="hint" id="newsCount"></span></div>
+        <div class="card-body"><ul class="news" id="newsList"></ul></div>
+      </div>
+    </div>
+  </section>
 
-  if (ex && ex.length) {
-    lines.push(`Kota paling ekstrem: <span class="biz-hl">${ex[0].nama_kota || ex[0].kode_kota}</span> dengan ${ex[0].extreme_count} event.`);
-  } else if (tp && tp.length) {
-    lines.push(`Tidak ada kondisi ekstrem. Kota terpanas: <span class="biz-hl">${tp[0].nama_kota}</span> (${tp[0].avg_temperature?.toFixed(1)}°C).`);
-  }
-  if (hr && hr.length) {
-    const s = [...hr].sort((a,b) => a.extreme_count - b.extreme_count || a.avg_temperature - b.avg_temperature)[0];
-    lines.push(`Waktu pengiriman terbaik: sekitar jam <span class="biz-hl">${String(s.hour).padStart(2,'0')}:00</span> (${s.avg_temperature?.toFixed(1)}°C).`);
-  }
-  if (lines.length) { txt.innerHTML = lines.join('<br>'); el.style.display = 'block'; }
-}
+</main>
 
-let globalData = null;
-let searchQuery = '';
+<footer class="footer">
+  <span>WeatherPulse · Kelompok 1 · ETS Big Data 2026 · Teknologi Informasi ITS</span>
+  <span id="footerMeta"></span>
+</footer>
 
-document.getElementById('searchInput').addEventListener('input', (e) => {
-  searchQuery = e.target.value.toLowerCase();
-  renderAll();
-});
-
-function renderAll() {
-  if (!globalData) return;
-  
-  const filterCity = (item) => {
-    if (!searchQuery) return true;
-    const n = (item.kota || item.nama_kota || item.kode_kota || '').toLowerCase();
-    return n.includes(searchQuery);
-  };
-
-  const fLiveApi = (globalData.live_api || []).filter(filterCity);
-  const fTempByCity = (globalData.spark?.temperature_by_city || []).filter(filterCity);
-  const fExtremeByCity = (globalData.spark?.extreme_by_city || []).filter(filterCity);
-
-  renderHero(fLiveApi);
-  renderCities(fLiveApi);
-  renderHighlight(fLiveApi, globalData.spark);
-  renderHourlyStrip(globalData.spark?.hourly_temperature_trend);
-  renderTempTable(fTempByCity);
-  renderExtremeTable(fExtremeByCity);
-  renderHourlyChart(globalData.spark?.hourly_temperature_trend);
-  renderNews(globalData.live_rss);
-  renderBiz(globalData.spark);
-}
-
-// ---- Main Fetch ----
-async function fetchAndRender() {
-  try {
-    const res = await fetch('/api/data');
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    globalData = await res.json();
-
-    document.getElementById('statusDot').classList.remove('offline');
-    document.getElementById('lastUpdated').textContent = 'Update: ' + new Date().toLocaleTimeString('id-ID');
-
-    renderAll();
-  } catch (err) {
-    console.error('Fetch error:', err);
-    document.getElementById('statusDot').classList.add('offline');
-  }
-}
-
-fetchAndRender();
-setInterval(fetchAndRender, REFRESH_MS);
-</script>
+<script>window.WP_REFRESH_MS = {{ refresh_seconds | int }} * 1000;</script>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 </html>
